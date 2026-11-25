@@ -1,0 +1,397 @@
+-- gwd_inventory_volume_data - the volume of the items and the capacity of the ruck of the actor.
+--
+-- The volume of an item (litres), the first that is found:
+--   1) the line inv_volume of its section (any addon can give it to its items by DLTX);
+--   2) the section in [volumes] of configs\gwd_inventory_volume\volumes.ltx;
+--   3) the size of its icon: inv_grid_width x inv_grid_height x [settings] cell_volume.
+-- Ammo counts by the part of the box it holds: volume x ammo_get_count / ammo_box_size; the option "count ammo" off
+-- gives ammo no volume. Quest items and the sections of [no_volume] have no volume.
+--
+-- The capacity: [settings] base_capacity plus what the equipped items give (any slot): the line inv_volume_capacity
+-- of the section, else [capacity] of the ltx, else a backpack (class EQ_BAKPK) - additional_inventory_weight x
+-- backpack_litres_per_kg, an outfit - outfit_capacity; all of it times the multiplier of the option "capacity".
+--
+-- What fills the ruck: the items of the actor that are not in a slot and not on the belt. The sum is cached for
+-- cache_ms (ammo boxes get emptied by a reload without an event) and dropped by the events of the inventory.
+-- Pending: the items the addon has let into the ruck but the engine has not moved yet (the moves are net events, a
+-- "Take all" asks for every item before the first one arrives) - their volume is added until they arrive.
+-- Logs: utils.debug, lines start with [addon:gwd_inventory_volume].
+
+ADDON_ID = "gwd_inventory_volume"
+-- Options tab: the caption is the string ui_mm_<id of the tab>; values live in axr_options.ltx, section [<tab>]
+OPT_TAB = "gwd_inventory_volume"
+INI_PATH = "gwd_inventory_volume\\volumes.ltx"
+
+CAPACITY_MODES = {"easy", "normal", "hard"}
+
+-- Defaults of the options (the id of an option is <addon id>_<name>)
+OPT = {
+  enabled = {default = true},
+  capacity = {default = "normal"},
+  count_ammo = {default = true},
+  block_unequip = {default = true}, -- a slot / the belt into a full ruck is refused too
+  penalties = {default = true},
+  show_bar = {default = true}
+}
+
+-- [settings] of the ltx and their defaults
+local SETTINGS = {
+  cell_volume = 0.5,
+  base_capacity = 25,
+  outfit_capacity = 5,
+  backpack_litres_per_kg = 2,
+  max_slot = 16,
+  hard_limit = 1.4,
+  run_penalty = 0.2,
+  sprint_penalty = 0.5,
+  cache_ms = 1000,
+  pending_ms = 3000
+}
+
+local EPS = 0.001
+
+local settings = nil -- the values of [settings]
+local fixed_volumes = nil -- [section] = litres of [volumes]
+local fixed_capacity = nil -- [section] = litres of [capacity]
+local no_volume = nil -- [section] = true of [no_volume]
+local capacity_mult = nil -- [mode] = multiplier of [capacity_mult]
+
+local unit_cache = {} -- [section] = the volume of one item (an ammo box - a full one)
+local cap_cache = {} -- [section] = the capacity an equipped item gives
+local is_ammo_cache = {} -- [section] = true / false
+
+local used_cache = nil -- the volume of the ruck, nil - to count again
+local used_time = 0
+local pending = {} -- [id] = {vol = litres, t = time_global of the permission}
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Options and the ltx
+------------------------------------------------------------------------------------------------------------------------
+
+function option_key(name)
+  return OPT_TAB .. ":" .. ADDON_ID .. "_" .. name
+end
+
+function opt(name)
+  local v = addons.options.get(option_key(name))
+  if v == nil then
+    return OPT[name].default
+  end
+  return v
+end
+
+function enabled()
+  return opt("enabled") and true or false
+end
+
+-- The lines of a section of the ltx as numbers ([key] = number); a line that is not a number is left out with a log
+local function read_numbers(ini, section)
+  local result = {}
+  if not ini:section_exist(section) then
+    return result
+  end
+  local n = ini:line_count(section)
+  for i = 0, n - 1 do
+    local _, key, value = ini:r_line(section, i, "", "")
+    local num = tonumber(value)
+    if key and key ~= "" then
+      if num then
+        result[key] = num
+      else
+        log("[%s] %s = %s is not a number, left out", section, key, tostring(value))
+      end
+    end
+  end
+  return result
+end
+
+local function load_config()
+  if settings then
+    return
+  end
+  local ini = ini_file(INI_PATH)
+  settings = {}
+  local read = read_numbers(ini, "settings")
+  for key, default in pairs(SETTINGS) do
+    settings[key] = read[key] or default
+  end
+  fixed_volumes = read_numbers(ini, "volumes")
+  fixed_capacity = read_numbers(ini, "capacity")
+  capacity_mult = read_numbers(ini, "capacity_mult")
+  no_volume = {}
+  if ini:section_exist("no_volume") then
+    for i = 0, ini:line_count("no_volume") - 1 do
+      local _, key = ini:r_line("no_volume", i, "", "")
+      if key and key ~= "" then
+        no_volume[key] = true
+      end
+    end
+  end
+end
+
+function setting(name)
+  load_config()
+  return settings[name]
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- The volume of an item
+------------------------------------------------------------------------------------------------------------------------
+
+-- Ammo by the category of the base (one rule for a game object and a section: the grenades of grenade launchers are
+-- "ammo" too). The volume is scaled by the rounds only for the ammo classes (IsAmmo), the ones with ammo_box_size
+local function section_is_ammo(sec)
+  local v = is_ammo_cache[sec]
+  if v == nil then
+    v = utils.item_category(sec) == "ammo"
+    is_ammo_cache[sec] = v
+  end
+  return v
+end
+
+-- The volume of one item of a section (an ammo box - a full one)
+function section_volume(sec)
+  local v = unit_cache[sec]
+  if v then
+    return v
+  end
+  load_config()
+  local ini = system_ini()
+  if no_volume[sec] or not ini:section_exist(sec) or utils.item_category(sec) == "quest" then
+    v = 0
+  else
+    v = ini:r_float_ex(sec, "inv_volume") or fixed_volumes[sec]
+    if not v then
+      local w = ini:r_float_ex(sec, "inv_grid_width") or 1
+      local h = ini:r_float_ex(sec, "inv_grid_height") or 1
+      v = w * h * settings.cell_volume
+    end
+    if v < 0 then
+      v = 0
+    end
+  end
+  unit_cache[sec] = v
+  return v
+end
+
+-- The volume of an item: a game object (an ammo box - by its rounds) or a section
+function item_volume(v)
+  if v == nil then
+    return 0
+  end
+  local obj = type(v) ~= "string" and v or nil
+  local sec = obj and obj:section() or v
+  local vol = section_volume(sec)
+  if vol <= 0 then
+    return 0
+  end
+  if section_is_ammo(sec) then
+    if not opt("count_ammo") then
+      return 0
+    end
+    if obj and IsAmmo(obj) then
+      local size = obj:ammo_box_size()
+      if size and size > 0 then
+        vol = vol * obj:ammo_get_count() / size
+      end
+    end
+  end
+  return vol
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- The capacity
+------------------------------------------------------------------------------------------------------------------------
+
+-- The litres an equipped item of a section gives to the ruck
+local function section_capacity(sec)
+  local v = cap_cache[sec]
+  if v then
+    return v
+  end
+  local ini = system_ini()
+  v = ini:r_float_ex(sec, "inv_volume_capacity") or fixed_capacity[sec]
+  if not v then
+    v = 0
+    if ini:r_string_ex(sec, "class") == "EQ_BAKPK" then
+      v = (ini:r_float_ex(sec, "additional_inventory_weight") or 0) * settings.backpack_litres_per_kg
+    elseif utils.item_category(sec) == "outfit" then
+      v = settings.outfit_capacity
+    end
+  end
+  cap_cache[sec] = v
+  return v
+end
+
+local function mode_mult()
+  local m = capacity_mult[opt("capacity")]
+  if not m or m <= 0 then
+    return 1
+  end
+  return m
+end
+
+function capacity()
+  load_config()
+  local actor = db.actor
+  local total = settings.base_capacity
+  if actor then
+    for i = 1, settings.max_slot do
+      local item = actor:item_in_slot(i)
+      if item then
+        total = total + section_capacity(item:section())
+      end
+    end
+  end
+  return math.max(0, total * mode_mult())
+end
+
+-- The litres a game object gives to the ruck while it is equipped (0 - none), with the multiplier of the option
+function item_capacity(obj)
+  load_config()
+  return section_capacity(obj:section()) * mode_mult()
+end
+
+-- Is the item of the actor in the ruck (not in a slot, not on the belt)
+function in_ruck(obj)
+  local actor = db.actor
+  if not (actor and obj) then
+    return false
+  end
+  local parent = obj:parent()
+  if not (parent and parent:id() == actor:id()) or actor:is_on_belt(obj) then
+    return false
+  end
+  load_config()
+  local id = obj:id()
+  for i = 1, settings.max_slot do
+    local item = actor:item_in_slot(i)
+    if item and item:id() == id then
+      return false
+    end
+  end
+  return true
+end
+
+-- A picked up item goes to its own slot, not to the ruck (CInventory::Take): default_to_ruck = false and the slot is
+-- free. The base slot of the engine is the line slot + 1 (CInventoryItem::Load)
+function goes_to_free_slot(obj)
+  local actor = db.actor
+  if not (actor and obj) then
+    return false
+  end
+  local ini = system_ini()
+  local sec = obj:section()
+  local slot = ini:r_float_ex(sec, "slot")
+  if not slot or slot < 0 or ini:r_bool_ex(sec, "default_to_ruck", true) then
+    return false
+  end
+  return actor:item_in_slot(slot + 1) == nil
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- The ruck
+------------------------------------------------------------------------------------------------------------------------
+
+-- The inventory changed: count the ruck again on the next ask
+function invalidate()
+  used_cache = nil
+end
+
+-- The volume of what lies in the ruck now (without pending)
+function ruck_volume()
+  local actor = db.actor
+  if not actor then
+    return 0
+  end
+  load_config()
+  local now = time_global()
+  if used_cache and now - used_time < settings.cache_ms then
+    return used_cache
+  end
+  local in_slot = {}
+  for i = 1, settings.max_slot do
+    local item = actor:item_in_slot(i)
+    if item then
+      in_slot[item:id()] = true
+    end
+  end
+  local total = 0
+  actor:iterate_inventory(function(_, item)
+    if not in_slot[item:id()] and not actor:is_on_belt(item) then
+      total = total + item_volume(item)
+    end
+  end, actor)
+  used_cache = total
+  used_time = now
+  return total
+end
+
+-- The volume of the items let in but not arrived yet; the arrived and the old ones are dropped
+function pending_volume()
+  local actor = db.actor
+  if not actor then
+    pending = {}
+    return 0
+  end
+  local now = time_global()
+  local actor_id = actor:id()
+  local total = 0
+  for id, rec in pairs(pending) do
+    local obj = level.object_by_id(id)
+    if obj == nil or now - rec.t > settings.pending_ms or obj:parent() and obj:parent():id() == actor_id then
+      pending[id] = nil
+    else
+      total = total + rec.vol
+    end
+  end
+  return total
+end
+
+function used()
+  return ruck_volume() + pending_volume()
+end
+
+function free()
+  return capacity() - used()
+end
+
+-- Can extra litres go into the ruck now. lost_capacity: the room that goes away with the move (a backpack or an outfit
+-- taken off into the ruck no longer gives its room)
+function fits(vol, lost_capacity)
+  return vol <= 0 or used() + vol <= capacity() - (lost_capacity or 0) + EPS
+end
+
+-- The item is let into the ruck: its volume counts until it arrives
+function add_pending(obj, vol)
+  pending[obj:id()] = {vol = vol, t = time_global()}
+end
+
+-- 0 - empty, 1 - full, above 1 - overloaded
+function fill_ratio()
+  local cap = capacity()
+  if cap <= EPS then
+    return used() > EPS and math.huge or 0
+  end
+  return used() / cap
+end
+
+-- addon_reload / an option changed: the caches are made again on the next use
+function reset()
+  settings = nil
+  unit_cache = {}
+  cap_cache = {}
+  is_ammo_cache = {}
+  used_cache = nil
+  pending = {}
+end
+
+-- The actor is gone (a level change, a load): the pending moves will not come
+function forget()
+  used_cache = nil
+  pending = {}
+end

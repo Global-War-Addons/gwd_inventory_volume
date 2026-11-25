@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Strings of the addon gwd_inventory_volume (English). The same ids must be in text\rus\: there is no fallback language.
+  Option labels - ui_mm_<option id>, hints - ui_mm_<option id>_hint, list items - ui_mm_list_<id>_item_<value>,
+  the tab caption - ui_mm_gwd_inventory_volume. In st_gwd_ivol_* %s are numbers of litres.
+-->
+<string_table>
+    <string id="ui_mm_gwd_inventory_volume">
+        <text>Backpack capacity</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_enabled">
+        <text>Limit the backpack volume</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_enabled_hint">
+        <text>Every item in the backpack takes room (litres), the backpack holds a limited volume. A full backpack does not let you pick up, take from a box or a body, or buy new items. Weapons and gear in slots and on the belt take no room.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_capacity">
+        <text>Capacity</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_capacity_hint">
+        <text>The capacity multiplier of the backpack: roomy (x1.5), normal (x1), tight (x0.75). Backpacks and outfits give more room.</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_easy">
+        <text>Roomy</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_normal">
+        <text>Normal</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_hard">
+        <text>Tight</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_count_ammo">
+        <text>Ammo takes room</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_count_ammo_hint">
+        <text>On: an ammo box takes room by the part of the rounds it holds (a half-empty one - half). Off: ammo takes no room.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_block_unequip">
+        <text>No unequipping into a full backpack</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_block_unequip_hint">
+        <text>On: an item from a slot or the belt cannot go into the backpack when there is no room for it. Off: it always can, the backpack gets overloaded.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_penalties">
+        <text>Overload penalties</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_penalties_hint">
+        <text>When the backpack is overloaded (by a quest reward, for example), running and sprinting get slower until the extra is taken out.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_show_bar">
+        <text>Show the volume in the inventory</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_show_bar_hint">
+        <text>The line "Volume: used / total" next to the weight in the inventory, trade and search windows.</text>
+    </string>
+    <string id="st_gwd_ivol_bar">
+        <text>Volume: %s / %s l</text>
+    </string>
+    <string id="st_gwd_ivol_bar_item">
+        <text>Volume: %s / %s l (+%s l)</text>
+    </string>
+    <string id="st_gwd_ivol_no_room">
+        <text>No room in the backpack: needs %s l, %s l free</text>
+    </string>
+    <string id="st_gwd_ivol_trade_no_room">
+        <text>The purchase does not fit into the backpack: needs %s l, %s l free</text>
+    </string>
+    <string id="st_gwd_ivol_overloaded">
+        <text>The backpack is overloaded: you move slower</text>
+    </string>
+</string_table>

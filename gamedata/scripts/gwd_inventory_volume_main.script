@@ -1,0 +1,196 @@
+-- gwd_inventory_volume_main - entry point of the gwd_inventory_volume addon: the ruck of the actor has a capacity in
+-- litres, every item takes some room in it.
+--
+-- What the player gets: the line "Volume: used / capacity l" next to the weight in the window of the inventory; a full
+-- ruck refuses an item picked up from the world, taken from a corpse or a box ("Take all" takes what fits), bought, or
+-- taken off a slot / the belt (option). Backpacks and outfits give room. What comes in anyway (a quest reward, a script)
+-- overloads the ruck: the run and the sprint get slower until the ruck is emptied.
+--
+-- Modules:
+--   gwd_inventory_volume_main  - this one: the options tab, the subscriptions, the export, on_unload;
+--   gwd_inventory_volume_data  - the volume of the items, the capacity, the ruck (configs\gwd_inventory_volume\volumes.ltx);
+--   gwd_inventory_volume_rules - the refusals and the penalties;
+--   gwd_inventory_volume_ui    - the line in the window of the inventory (configs\ui\gwd_inventory_volume.xml + _16).
+-- Other addons: addons.import("gwd_inventory_volume") -> item_volume(obj_or_section), used(), capacity(), free(),
+-- can_fit(obj_or_section_or_litres). An item gets its own volume by the line inv_volume of its section (DLTX), an
+-- equipped item gives room by the line inv_volume_capacity.
+--
+-- Needs the engine event actor_on_before_item_to_ruck (the inventory window). On an older engine it never comes: the
+-- pick up from the world, the trade, the line and the penalties work, a corpse or a box are not limited.
+-- Nothing is saved. Takes back in on_unload: the subscriptions, the line, the penalties.
+-- Logs: utils.debug, lines start with [addon:gwd_inventory_volume].
+
+local data = gwd_inventory_volume_data
+local rules = gwd_inventory_volume_rules
+local ui = gwd_inventory_volume_ui
+
+local ADDON_ID = data.ADDON_ID
+-- Options tab order (the next free one after the addons of plans/addons_gwd_wave)
+local OPT_TAB_ORDER = 997
+
+local subscribed = false
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Options
+------------------------------------------------------------------------------------------------------------------------
+
+local function register_options()
+  local OPT_TAB = data.OPT_TAB
+  local function id(name)
+    return ADDON_ID .. "_" .. name
+  end
+  addons.options.register_tab({id = OPT_TAB, order = OPT_TAB_ORDER})
+  addons.options.register(OPT_TAB, {id = id("enabled"), typ = "check", default = data.OPT.enabled.default})
+  addons.options.register(OPT_TAB, {
+    id = id("capacity"), typ = "list", default = data.OPT.capacity.default, list = data.CAPACITY_MODES
+  })
+  addons.options.register(OPT_TAB, {id = id("count_ammo"), typ = "check", default = data.OPT.count_ammo.default})
+  addons.options.register(OPT_TAB, {
+    id = id("block_unequip"), typ = "check", default = data.OPT.block_unequip.default
+  })
+  addons.options.register(OPT_TAB, {id = id("penalties"), typ = "check", default = data.OPT.penalties.default})
+  addons.options.register(OPT_TAB, {id = id("show_bar"), typ = "check", default = data.OPT.show_bar.default})
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Export for other addons
+------------------------------------------------------------------------------------------------------------------------
+
+local function register_export()
+  addons.export(nil, {
+    version = "1.0",
+    -- litres of an item: a game object (an ammo box - by its rounds) or a section (a full box)
+    item_volume = function(v)
+      return data.item_volume(v)
+    end,
+    -- litres in the ruck now (with the items let in but not arrived yet)
+    used = function()
+      return data.used()
+    end,
+    capacity = function()
+      return data.capacity()
+    end,
+    free = function()
+      return data.free()
+    end,
+    -- a game object, a section or a number of litres: does it fit into the ruck now (always true when switched off)
+    can_fit = function(v)
+      if not data.enabled() then
+        return true
+      end
+      local vol = type(v) == "number" and v or data.item_volume(v)
+      return data.fits(vol)
+    end
+  }, {version = "1.0"})
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Subscriptions
+------------------------------------------------------------------------------------------------------------------------
+
+-- The inventory has changed: count the ruck again, refresh the line and the penalties soon
+local function on_inventory_changed()
+  data.invalidate()
+  rules.hurry()
+  ui.hurry()
+end
+
+local function on_update()
+  rules.on_update()
+  ui.on_update()
+end
+
+local function on_mode_changed(mode, last)
+  ui.on_mode(mode)
+end
+
+local function on_focus(item)
+  ui.on_focus(item)
+end
+
+local function on_focus_lost(item)
+  ui.on_focus_lost(item)
+end
+
+-- An option of the addon: the caches and the line follow it at once
+local function on_option_changed(key, new, old)
+  if type(key) ~= "string" or string.sub(key, 1, #data.OPT_TAB + 1) ~= data.OPT_TAB .. ":" then
+    return
+  end
+  data.invalidate()
+  rules.hurry()
+  if db.actor then
+    ui.on_mode(actor_menu.get_mode())
+  end
+end
+
+-- The level unloads (a level change, a load): the actor goes with its values, the window takes the line
+local function on_actor_destroy()
+  rules.forget()
+  data.forget()
+  ui.forget()
+end
+
+-- event -> handler; the handlers of the events with a result get the flags table last
+local SUBSCRIPTIONS = {
+  {"actor_on_before_item_take", function(...) rules.on_before_item_take(...) end},
+  {"actor_on_before_item_to_ruck", function(...) rules.on_before_item_to_ruck(...) end},
+  {"actor_on_before_trade_deal", function(...) rules.on_before_trade_deal(...) end},
+  {"actor_on_update", on_update},
+  {"actor_on_item_take", on_inventory_changed},
+  {"actor_on_item_take_from_box", on_inventory_changed},
+  {"actor_on_item_drop", on_inventory_changed},
+  {"actor_on_item_use", on_inventory_changed},
+  {"actor_item_to_ruck", on_inventory_changed},
+  {"actor_item_to_slot", on_inventory_changed},
+  {"actor_item_to_belt", on_inventory_changed},
+  {"actor_on_trade", on_inventory_changed},
+  {"actor_menu_mode_changed", on_mode_changed},
+  {"CUIActorMenu_OnItemFocusReceive", on_focus},
+  {"CUIActorMenu_OnItemFocusLost", on_focus_lost},
+  {"addon_option_changed", on_option_changed},
+  {"actor_on_net_destroy", on_actor_destroy}
+}
+
+------------------------------------------------------------------------------------------------------------------------
+-- Life cycle
+------------------------------------------------------------------------------------------------------------------------
+
+-- on_load runs in every Lua state (main menu included): only registrations here, no game yet
+function on_load(ctx)
+  log("on_load: version %s", ctx.version)
+  register_options()
+  register_export()
+end
+
+-- The engine calls it at the start or the load of a game
+function on_game_start()
+  for i = 1, #SUBSCRIPTIONS do
+    RegisterScriptCallback(SUBSCRIPTIONS[i][1], SUBSCRIPTIONS[i][2])
+  end
+  subscribed = true
+  -- addon_reload in a running game: show the line when the window of the inventory is open
+  if db.actor then
+    local mode = actor_menu.get_mode()
+    if mode ~= 0 then
+      ui.on_mode(mode)
+    end
+  end
+end
+
+-- End of the Lua state or addon_reload: take back the subscriptions, the line and the penalties
+function on_unload(ctx)
+  if subscribed then
+    for i = 1, #SUBSCRIPTIONS do
+      UnregisterScriptCallback(SUBSCRIPTIONS[i][1], SUBSCRIPTIONS[i][2])
+    end
+    subscribed = false
+  end
+  ui.shutdown()
+  rules.revert()
+  data.reset()
+end

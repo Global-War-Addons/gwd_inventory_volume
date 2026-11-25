@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Строки аддона gwd_inventory_volume (русский). Те же id должны быть в text\eng\: отката на другой язык нет.
+  Подписи опций - ui_mm_<id опции>, подсказки - ui_mm_<id опции>_hint, пункты списка - ui_mm_list_<id>_item_<значение>,
+  подпись вкладки - ui_mm_gwd_inventory_volume. В st_gwd_ivol_* %s - числа в литрах.
+-->
+<string_table>
+    <string id="ui_mm_gwd_inventory_volume">
+        <text>Вместимость рюкзака</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_enabled">
+        <text>Ограничение объёма рюкзака</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_enabled_hint">
+        <text>Каждый предмет в рюкзаке занимает место (литры), рюкзак вмещает ограниченный объём. Полный рюкзак не даёт подобрать, взять из ящика или трупа и купить новые предметы. Оружие и снаряжение в слотах и на поясе место не занимают.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_capacity">
+        <text>Вместимость</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_capacity_hint">
+        <text>Множитель вместимости рюкзака: просторно (x1.5), обычно (x1), тесно (x0.75). Больше места дают рюкзаки и броня.</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_easy">
+        <text>Просторно</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_normal">
+        <text>Обычно</text>
+    </string>
+    <string id="ui_mm_list_gwd_inventory_volume_capacity_item_hard">
+        <text>Тесно</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_count_ammo">
+        <text>Патроны занимают место</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_count_ammo_hint">
+        <text>Включено: пачка патронов занимает место по доле патронов в ней (полупустая - половину). Выключено: патроны места не занимают.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_block_unequip">
+        <text>Не снимать в полный рюкзак</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_block_unequip_hint">
+        <text>Включено: предмет из слота или с пояса нельзя убрать в рюкзак, если для него нет места. Выключено: снять можно всегда, рюкзак переполнится.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_penalties">
+        <text>Штрафы за переполнение</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_penalties_hint">
+        <text>Если рюкзак переполнен (например, наградой за задание), бег и спринт замедляются, пока лишнее не выложить.</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_show_bar">
+        <text>Показывать объём в инвентаре</text>
+    </string>
+    <string id="ui_mm_gwd_inventory_volume_show_bar_hint">
+        <text>Строка «Объём: занято / всего» рядом с весом в окнах инвентаря, торговли и обыска.</text>
+    </string>
+    <string id="st_gwd_ivol_bar">
+        <text>Объём: %s / %s л</text>
+    </string>
+    <string id="st_gwd_ivol_bar_item">
+        <text>Объём: %s / %s л (+%s л)</text>
+    </string>
+    <string id="st_gwd_ivol_no_room">
+        <text>Нет места в рюкзаке: нужно %s л, свободно %s л</text>
+    </string>
+    <string id="st_gwd_ivol_trade_no_room">
+        <text>Покупка не поместится в рюкзак: нужно %s л, свободно %s л</text>
+    </string>
+    <string id="st_gwd_ivol_overloaded">
+        <text>Рюкзак переполнен: вы двигаетесь медленнее</text>
+    </string>
+</string_table>

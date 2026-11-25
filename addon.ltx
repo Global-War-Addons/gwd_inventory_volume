@@ -1,0 +1,25 @@
+; Манифест аддона. Тот же файл кладётся в корень пакета (zip) каждой версии.
+; Формат и поля: wiki/doc/plugins/manifest.md. Комментарий - от ";" или "//" до конца строки.
+; План аддона: plans/addon_inventory_volume/plan.md (папка воркспейса plans).
+;
+; gwd_inventory_volume - вместимость рюкзака: у каждого предмета есть объём (литры), рюкзак актора вмещает ограниченный
+; объём (база + рюкзак + броня). Полный рюкзак не даёт подобрать предмет, взять его из трупа или ящика, купить,
+; снять из слота. Переполнение (награда, скрипт) замедляет бег и спринт. Нужно событие движка
+; actor_on_before_item_to_ruck; на старом движке лут из трупов и ящиков не ограничивается. Файлы базы аддон не заменяет.
+
+[addon]
+id       = gwd_inventory_volume   ; = имя репо: a-z 0-9 _, до 64 символов; префикс gwd_ - аддоны команды
+version  = 0.1.0                  ; MAJOR.MINOR.PATCH; релиз этой версии - тег v0.1.0
+type     = script                 ; content | graphics | audio | script | ui | localization | library | location
+api_min  = 0.1.0                  ; версия API аддонов, под которую написан КОД аддона
+; depends      =                  ; зависимостей нет
+; load_after   =
+
+; Опасные возможности Lua-кода. Аддону они не нужны.
+[capabilities]
+; fs_write
+; ffi
+; os_exec
+
+[lua]                             ; Lua-часть, которую движок запускает сам
+entry = gwd_inventory_volume_main ; gamedata\scripts\gwd_inventory_volume_main.script: on_load(ctx), on_game_start(), on_unload(ctx)

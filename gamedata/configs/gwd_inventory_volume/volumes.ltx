@@ -1,0 +1,39 @@
+; gwd_inventory_volume - the volume of the items and the capacity of the ruck (litres).
+; Read by gwd_inventory_volume_data.script. Another addon gives the lines straight to its item sections (its own ltx or
+; DLTX of the sections of the base):
+;   inv_volume          = <litres>  ; the volume of one item (an ammo box - a full one)
+;   inv_volume_capacity = <litres>  ; the room an equipped item (a backpack, an outfit, a vest) gives to the ruck
+
+[settings]
+cell_volume                                                           = 0.5   ; litres of one cell of the icon: an item without inv_volume and [volumes] takes
+; inv_grid_width x inv_grid_height x cell_volume
+base_capacity                                                         = 30    ; the ruck without a backpack and an outfit
+outfit_capacity                                                       = 5     ; the pockets of an outfit without inv_volume_capacity / [capacity]
+backpack_litres_per_kg                                                = 2     ; a backpack without inv_volume_capacity / [capacity]: additional_inventory_weight x this
+max_slot                                                              = 16    ; the slots looked through (the items in them are not in the ruck)
+hard_limit                                                            = 1.4   ; the overload (used / capacity) where the penalties are full
+run_penalty                                                           = 0.2   ; the part of the run speed taken away at hard_limit
+sprint_penalty                                                        = 0.5   ; the part of the sprint taken away at hard_limit
+cache_ms                                                              = 1000  ; the ruck is counted again not more often than this (and after every inventory event)
+pending_ms                                                            = 3000  ; an item let into the ruck counts this long while the engine moves it
+
+; The multiplier of the capacity by the option "Capacity"
+[capacity_mult]
+easy                                                                  = 1.5
+normal                                                                = 1.0
+hard                                                                  = 0.75
+
+; The room the backpacks give (configs\misc\outfit\backpack.ltx)
+[capacity]
+equ_small_pack                                                        = 15
+equ_backpack                                                          = 25
+equ_military_pack                                                     = 35
+equ_tourist_pack                                                      = 45
+
+; The volume of one item by its section, when the size of the icon does not fit it
+[volumes]
+
+; Items with no volume at all
+[no_volume]
+bolt
+bolt_bag

@@ -1,0 +1,217 @@
+-- gwd_inventory_volume_rules - what may come into the ruck of the actor, and the penalties of an overloaded ruck.
+--
+-- The refusals (flags.ret_value = false of the events with a result):
+--   actor_on_before_item_take     - a pick up from the world (the use key);
+--   actor_on_before_item_to_ruck  - the inventory window: a corpse / a box / the equipment of a partner, "Take all",
+--                                   an own slot or the belt into the ruck (the option "block unequip");
+--   actor_on_before_trade_deal    - the bought items minus the sold ones do not fit.
+-- What has no such event (a quest reward, a script spawn, an item pushed out of its slot by another one) comes in
+-- anyway: the ruck gets overloaded and the penalties start. The penalties change the run and the sprint of the actor
+-- by deltas only (the same way gwd_body_health does it): the delta of the addon is remembered and taken back exactly,
+-- other addons may change the same values on top. The deltas are not saved: a load or a level change makes a new
+-- actor with fresh values (forget()).
+-- Logs: utils.debug, lines start with [addon:gwd_inventory_volume].
+
+local data = gwd_inventory_volume_data
+
+local MSG_SECONDS = 3
+-- The pick up asks every frame while the key is held: one message per this time
+local MSG_REPEAT_MS = 1500
+local UPDATE_MS = 1000
+
+-- [stat] = {get, set, setting} of the script_game_object of the actor; setting - the line of [settings] with the
+-- largest part of the stat taken away at the hard limit
+local STATS = {
+  run = {get = "get_actor_run_coef", set = "set_actor_run_coef", setting = "run_penalty"},
+  sprint = {get = "get_actor_sprint_koef", set = "set_actor_sprint_koef", setting = "sprint_penalty"}
+}
+
+local applied = {run = 0, sprint = 0} -- the delta the addon has added to a stat
+local applied_frac = {run = 0, sprint = 0} -- the part of the base it was counted for
+
+local next_msg = 0
+local next_update = 0
+local overloaded = false
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. data.ADDON_ID .. "] " .. fmt, ...)
+end
+
+local function fmt_litres(v)
+  return string.format("%.1f", v)
+end
+
+-- "No room in the ruck: needs N l, free M l" (not more often than MSG_REPEAT_MS); lost_capacity - the room the move
+-- takes away
+local function notify_no_room(vol, lost_capacity)
+  local now = time_global()
+  if now < next_msg then
+    return
+  end
+  next_msg = now + MSG_REPEAT_MS
+  local free = math.max(0, data.free() - (lost_capacity or 0))
+  SetHudMsg(strformat(game.translate_string("st_gwd_ivol_no_room"), fmt_litres(vol), fmt_litres(free)), MSG_SECONDS)
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Refusals
+------------------------------------------------------------------------------------------------------------------------
+
+-- May the item come into the ruck now. lost_capacity - the room that goes away with the move (an equipped backpack or
+-- outfit taken off). A permitted one counts as pending until it arrives
+local function admit(item, lost_capacity)
+  if not data.enabled() or item == nil then
+    return true
+  end
+  local vol = data.item_volume(item)
+  if vol <= 0 then
+    return true
+  end
+  if not data.fits(vol, lost_capacity) then
+    notify_no_room(vol, lost_capacity)
+    return false
+  end
+  data.add_pending(item, vol)
+  return true
+end
+
+-- flags.ret_value == false: another subscriber has refused it already - nothing to count. An item that goes to its
+-- own free slot (a weapon, an outfit with default_to_ruck = false) does not come into the ruck
+function on_before_item_take(item, flags)
+  if flags.ret_value ~= false and not data.goes_to_free_slot(item) and not admit(item) then
+    flags.ret_value = false
+  end
+end
+
+function on_before_item_to_ruck(item, source, flags)
+  local from_equipment = source == "slot" or source == "belt"
+  if flags.ret_value == false or from_equipment and not data.opt("block_unequip") then
+    return
+  end
+  if not admit(item, source == "slot" and data.item_capacity(item) or 0) then
+    flags.ret_value = false
+  end
+end
+
+-- The deal: the bought items come into the ruck, the sold ones leave it. A sold item counts only when it is in the
+-- ruck (the trade list may hold the items of the belt too)
+function on_before_trade_deal(partner, money_got, money_paid, sold_ids, bought_ids, flags)
+  if not data.enabled() or flags.ret_value == false then
+    return
+  end
+  local delta = 0
+  for i = 1, #bought_ids do
+    delta = delta + data.item_volume(level.object_by_id(bought_ids[i]))
+  end
+  if delta <= 0 then
+    return
+  end
+  for i = 1, #sold_ids do
+    local obj = level.object_by_id(sold_ids[i])
+    if data.in_ruck(obj) then
+      delta = delta - data.item_volume(obj)
+    end
+  end
+  if not data.fits(delta) then
+    flags.ret_value = false
+    local now = time_global()
+    next_msg = now + MSG_REPEAT_MS
+    SetHudMsg(strformat(game.translate_string("st_gwd_ivol_trade_no_room"), fmt_litres(delta),
+      fmt_litres(math.max(0, data.free()))), MSG_SECONDS)
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Penalties
+------------------------------------------------------------------------------------------------------------------------
+
+-- 0 at a full ruck, 1 at the hard limit, smooth in between (the SmoothStep of ixray)
+local function penalty_curve(ratio)
+  local hard = data.setting("hard_limit")
+  if ratio <= 1 then
+    return 0
+  end
+  if hard <= 1 then
+    return 1
+  end
+  local x = math.min(1, (ratio - 1) / (hard - 1))
+  return x * x * (3 - 2 * x)
+end
+
+-- Ask the stat to be (1 - frac) of the base. The delta is recounted only when frac changes: between the changes what
+-- other systems add on top stays untouched
+local function set_fraction(key, frac)
+  local actor = db.actor
+  if not actor then
+    return
+  end
+  frac = math.floor(frac * 100 + 0.5) / 100
+  if frac == applied_frac[key] then
+    return
+  end
+  local stat = STATS[key]
+  local current = actor[stat.get](actor)
+  if type(current) ~= "number" then
+    return
+  end
+  local base = current - applied[key]
+  local delta = -frac * base
+  actor[stat.set](actor, base + delta)
+  applied[key] = delta
+  applied_frac[key] = frac
+end
+
+-- Give back everything the addon has added. With no actor (a level change) only the memory is cleared
+function revert()
+  local actor = db.actor
+  for key, stat in pairs(STATS) do
+    if actor and applied[key] ~= 0 then
+      actor[stat.set](actor, actor[stat.get](actor) - applied[key])
+    end
+    applied[key] = 0
+    applied_frac[key] = 0
+  end
+  overloaded = false
+end
+
+-- The overload now: the penalties by the curve and one message when it starts
+function update_penalties()
+  if not data.enabled() then
+    revert()
+    return
+  end
+  local ratio = data.fill_ratio()
+  local now_overloaded = ratio > 1
+  if now_overloaded and not overloaded then
+    SetHudMsg(game.translate_string("st_gwd_ivol_overloaded"), MSG_SECONDS)
+  end
+  overloaded = now_overloaded
+  local curve = data.opt("penalties") and penalty_curve(ratio) or 0
+  for key, stat in pairs(STATS) do
+    set_fraction(key, curve * data.setting(stat.setting))
+  end
+end
+
+-- actor_on_update: the penalties once a UPDATE_MS
+function on_update()
+  local now = time_global()
+  if now < next_update then
+    return
+  end
+  next_update = now + UPDATE_MS
+  update_penalties()
+end
+
+-- The next update counts at once (the inventory or an option has changed)
+function hurry()
+  next_update = 0
+end
+
+-- The actor is new (a load, a level change): its values are fresh, the deltas of the old one are gone
+function forget()
+  applied = {run = 0, sprint = 0}
+  applied_frac = {run = 0, sprint = 0}
+  overloaded = false
+  next_update = 0
+  log("the penalties are forgotten (a new actor)")
+end

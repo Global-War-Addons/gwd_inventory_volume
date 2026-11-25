@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The volume line of the inventory window (gwd_inventory_volume_ui.script), wide screen (16:9): one text line on the
+  bottom line of the bag of the actor, left of the weight (actor_weight_caption x=859 y=742, actor_menu_16.xml).
+  The layout is 1024x768 stretched over the screen. The text is set by the script (st_gwd_ivol_bar*).
+-->
+<w>
+	<gwd_ivol_panel x="662" y="742" width="195" height="16">
+		<text x="0" y="0" width="195" height="16">
+			<text align="r" font="letterica16" color="ui_3" />
+		</text>
+	</gwd_ivol_panel>
+</w>
