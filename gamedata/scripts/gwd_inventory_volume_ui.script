@@ -24,7 +24,10 @@ local COLOR_WARN = {r = 255, g = 255, b = 118}
 local COLOR_FULL = {r = 196, g = 18, b = 18}
 
 local panel = nil
-local focus = nil -- the item under the cursor
+-- The id of the item under the cursor, not the object: an item in focus can be destroyed (eaten, used, dropped and
+-- released) before the focus-lost callback; a kept game_object then dangles and :section() hands the engine a null
+-- string (crash in CInifile::section_exist). The object is looked up by id on every refresh instead.
+local focus = nil
 local next_refresh = 0
 
 local function log(fmt, ...)
@@ -54,7 +57,8 @@ function gwd_ivol_panel:Refresh()
   local used = data.used()
   local cap = data.capacity()
   local line
-  local vol = focus and data.item_volume(focus) or 0
+  local obj = focus and level.object_by_id(focus)
+  local vol = obj and data.item_volume(obj) or 0
   if vol > 0 then
     line = strformat(game.translate_string("st_gwd_ivol_bar_item"), litres(used), litres(cap), litres(vol))
   else
@@ -105,12 +109,12 @@ function on_mode(mode)
 end
 
 function on_focus(item)
-  focus = item
+  focus = item and item:id() or nil
   next_refresh = 0
 end
 
 function on_focus_lost(item)
-  if focus and item and focus:id() == item:id() then
+  if focus and item and focus == item:id() then
     focus = nil
   end
   next_refresh = 0

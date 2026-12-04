@@ -155,6 +155,10 @@ end
 
 -- The volume of one item of a section (an ammo box - a full one)
 function section_volume(sec)
+  -- A null or empty section crashes CInifile::section_exist in the engine (no Lua error to catch)
+  if type(sec) ~= "string" or sec == "" then
+    return 0
+  end
   local v = unit_cache[sec]
   if v then
     return v
