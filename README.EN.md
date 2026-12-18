@@ -1,10 +1,14 @@
 Русский: [README.md](README.md)
 
+<img src="https://raw.githubusercontent.com/Global-War-Addons/gwd_inventory_volume/main/catalog/icon.png" width="112" align="right" alt="Backpack Capacity">
+
 # gwd_inventory_volume — "Backpack capacity"
 
-A GlobalWar addon: every item has a volume (litres), the backpack of the actor holds a limited volume. The backpack cannot
-be stuffed up to the carry weight any more — the room ends first. Lua scripts, an XML layout, ltx and strings only; no
-files of the base are replaced or patched. Plan — `plans/addon_inventory_volume/plan.md`.
+**Global-War-Dev** · [Player guide](https://github.com/Global-War-Addons/gwd_inventory_volume/blob/main/catalog/description.en.md) · [Latest release](https://github.com/Global-War-Addons/gwd_inventory_volume/releases/latest)
+
+In the launcher, open **Addons → Catalog**, or download `gwd_inventory_volume-<version>.zip` and install it from **Addons → Installed**.
+
+Backpack space is measured in litres. Larger backpacks and outfit pockets let you carry more, while overfilling slows you down.
 
 ## How it works
 
@@ -53,8 +57,6 @@ back, nothing stays in the save.
 
 - "Take all" asks for every item before the first one reaches the actor: the addon counts the permitted ones itself
   ("pending", `pending_ms`).
-- The place of the line (`x=662/618`, `y=742`) is taken from `actor_menu_16.xml` / `actor_menu.xml`; check in the game
-  that it does not overlap other elements.
 - The volumes by icons are a starting balance; exact values go to `[volumes]`.
 - The exchange with a partner through the equipment window is limited only towards the actor (`"npc"`), the volume of
   the partner is not counted.
@@ -66,5 +68,4 @@ back, nothing stays in the save.
 
 ## Checks
 
-`python GlobalWar/utils/eoc_suite/luacheck.py gamedata/scripts/*.script` — OK; XML — parsed by `xml.etree`. Not tested in
-the game (the engine with the event is not built).
+Tested in game.

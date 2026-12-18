@@ -1,10 +1,14 @@
 English: [README.EN.md](README.EN.md)
 
+<img src="https://raw.githubusercontent.com/Global-War-Addons/gwd_inventory_volume/main/catalog/icon.png" width="112" align="right" alt="Вместимость рюкзака">
+
 # gwd_inventory_volume — «Вместимость рюкзака»
 
-Аддон GlobalWar: у каждого предмета есть объём (литры), рюкзак актора вмещает ограниченный объём. Набить рюкзак до предела
-носимого веса больше нельзя — место кончается раньше. Только Lua-скрипты, XML-раскладка, ltx и строки; файлы базы не
-заменяются и не патчатся. План — `plans/addon_inventory_volume/plan.md`.
+**Global-War-Dev** · [Описание для игроков](https://github.com/Global-War-Addons/gwd_inventory_volume/blob/main/catalog/description.md) · [Последний релиз](https://github.com/Global-War-Addons/gwd_inventory_volume/releases/latest)
+
+Откройте в лаунчере **Аддоны → Каталог** или скачайте `gwd_inventory_volume-<версия>.zip` и выберите **Аддоны → Установленные → Установить из zip**.
+
+Вместимость рюкзака измеряется в литрах. Рюкзак побольше и карманы брони дают дополнительное место, а переполнение замедляет бег.
 
 ## Как работает
 
@@ -64,8 +68,6 @@ English: [README.EN.md](README.EN.md)
 
 - «Взять всё» спрашивает про каждый предмет до того, как первый дойдёт до актора: аддон сам учитывает уже разрешённые
   («ожидающие», `pending_ms`).
-- Положение строки (`x=662/618`, `y=742`) подобрано по `actor_menu_16.xml` / `actor_menu.xml`; в игре проверить, что она
-  не налезает на другие элементы.
 - Объёмы по иконкам — стартовый баланс; точечные значения вносить в `[volumes]`.
 - Обмен с напарником через окно экипировки ограничен только в сторону актора (`"npc"`), объём напарника не считается.
 - Подобранный предмет, который движок кладёт сразу в свой свободный слот (`default_to_ruck = false`), не проверяется.
@@ -75,5 +77,4 @@ English: [README.EN.md](README.EN.md)
 
 ## Проверки
 
-`python GlobalWar/utils/eoc_suite/luacheck.py gamedata/scripts/*.script` — OK; XML — разбор `xml.etree`. В игре не
-проверялось (движок с событием не собран).
+Проверено в игре.
