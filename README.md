@@ -1,6 +1,6 @@
 English: [README.EN.md](README.EN.md)
 
-<img src="https://raw.githubusercontent.com/Global-War-Addons/gwd_inventory_volume/main/catalog/icon.png" width="112" align="right" alt="Вместимость рюкзака">
+<img src="https://raw.githubusercontent.com/Global-War-Addons/gwd_inventory_volume/main/catalog/icon.webp" width="112" align="right" alt="Вместимость рюкзака">
 
 # gwd_inventory_volume — «Вместимость рюкзака»
 
